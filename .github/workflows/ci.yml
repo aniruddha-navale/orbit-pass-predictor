@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * *"  # daily refresh of the live pass prediction
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install ".[test]"
+      - name: Unit and validation tests
+        run: pytest -v
+
+  live-prediction:
+    needs: tests
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install
+        run: pip install .
+      - name: Predict ISS passes over Luxembourg from live CelesTrak data
+        run: orbitpass --group stations --name "ISS (ZARYA)" --hours 24 --out docs/live
+      - name: Publish results to the README
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/live
+          git diff --cached --quiet || git commit -m "Update live ISS pass prediction"
+          git push
